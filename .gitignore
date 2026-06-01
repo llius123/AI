@@ -1,4 +1,0 @@
-# Plan files - local only, not tracked in git
-node_modules/
-.env
-.cocoindex_code/
