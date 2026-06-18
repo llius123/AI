@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "mi-mcp-personal": {
+      "command": "npx",
+      "args": ["-y", "tsx", "src/index.ts"],
+      "env": {
+        "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+      }
+    }
+  }
+}
