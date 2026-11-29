@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: Eval de la skill to-spec — OpenCode / Haiku low
+
+# Requiere que el provider `anthropic` esté disponible en OpenCode.
+# En el entorno actual solo hay modelos `nan/*` y `opencode/*`.
+
+prompts:
+  - file://prompts/to-spec.md
+
+providers:
+  - id: file://providers/opencode.js
+    label: opencode/haiku-low
+    config:
+      command: ./bin/opencode
+      model: anthropic/claude-haiku-4-5
+      size: low
+      sizeMode: suffix
+      working_dir: ./fixtures/to-spec
+      timeoutMs: 600000
+
+defaultTest:
+  vars:
+    skill_invocation: "@to-spec"
+  assert:
+    - type: skill-used
+      value: to-spec
+    - type: javascript
+      value: file://assertions/spec-sections.js
+      metric: template
+
+tests:
+  - description: produces-spec
+
+evaluateOptions:
+  maxConcurrency: 1
+  timeoutMs: 600000
+  cache: false
+  repeat: 1
+
+extensions:
+  - file://extensions/setup-skill.js:extensionHook

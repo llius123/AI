@@ -1,0 +1,23 @@
+{
+  "name": "ai-evals",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "eval": "promptfoo eval -c evals/promptfooconfig.yaml",
+    "eval:sonnet": "promptfoo eval -c evals/promptfooconfig.sonnet.yaml",
+    "eval:haiku": "promptfoo eval -c evals/promptfooconfig.haiku.yaml",
+    "eval:deepseek": "promptfoo eval -c evals/promptfooconfig.yaml",
+    "eval:copilot": "promptfoo eval -c evals/promptfooconfig.copilot-gpt.yaml",
+    "eval:copilot-sonnet": "promptfoo eval -c evals/promptfooconfig.copilot-sonnet.yaml",
+    "eval:ci": "PROMPTFOO_FAILED_TEST_EXIT_CODE=1 promptfoo eval -c evals/promptfooconfig.yaml --no-cache --repeat 3 -o evals/results.json",
+    "eval:validate": "promptfoo validate config -c evals/promptfooconfig.yaml",
+    "view": "promptfoo view"
+  },
+  "devDependencies": {
+    "opencode-ai": "1.19.6",
+    "promptfoo": "0.126.0"
+  }
+}

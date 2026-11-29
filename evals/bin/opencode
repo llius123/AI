@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Usa el CLI de OpenCode de la app de macOS, que es el que comparte la
+# autenticación y la configuración del usuario. En Linux/CI se puede apuntar
+# otro binario con OPENCODE_CLI_BIN o dejar `opencode` en el PATH.
+if [ -n "${OPENCODE_CLI_BIN:-}" ] && [ -x "${OPENCODE_CLI_BIN}" ]; then
+  exec "${OPENCODE_CLI_BIN}" "$@"
+fi
+
+for candidate in \
+  "/Applications/OpenCode.app/Contents/Resources/opencode-cli" \
+  "/Applications/OpenCode (Rune).app/Contents/Resources/opencode-cli"
+do
+  if [ -x "$candidate" ]; then
+    exec "$candidate" "$@"
+  fi
+done
+
+exec opencode "$@"

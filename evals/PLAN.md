@@ -1,9 +1,9 @@
 # Plan: evals para la skill `to-spec`
 
-> **Estado:** implementado. El harness, los adaptadores de OpenCode y Copilot, el escenario,
-> el juez informativo y el reporting viven en `evals/`. Se ejecuta con
-> `node evals/run.mjs`. Este documento queda como diseño y referencia de las decisiones; los
-> resultados de las ejecuciones no se versionan.
+> **Estado:** histórico. Este documento describe el harness propio anterior. Ha sido
+> reemplazado por Promptfoo; el plan y el estado actuales viven en
+> `evals/MIGRATION-PROMPTFOO.md` y `evals/README.md`. Se conserva como referencia de las
+> decisiones originales.
 
 ## 1. Objetivo
 

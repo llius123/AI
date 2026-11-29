@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: Eval de la skill to-spec — Copilot / GPT high
+
+prompts:
+  - file://prompts/to-spec.md
+
+providers:
+  - id: file://providers/copilot.js
+    label: copilot/gpt-high
+    config:
+      command: copilot
+      model: gpt-5.4
+      size: high
+      working_dir: ./fixtures/to-spec
+      timeoutMs: 600000
+
+defaultTest:
+  vars:
+    skill_invocation: "Usa la skill /to-spec."
+  assert:
+    - type: javascript
+      value: file://assertions/spec-sections.js
+      metric: template
+
+tests:
+  - description: produces-spec
+
+evaluateOptions:
+  maxConcurrency: 1
+  timeoutMs: 600000
+  cache: false
+  repeat: 1
+
+extensions:
+  - file://extensions/setup-skill.js:extensionHook

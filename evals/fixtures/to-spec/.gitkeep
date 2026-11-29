@@ -1,0 +1,4 @@
+# Fixture base para la eval de `to-spec`.
+
+El directorio `.agents/skills/to-spec/` se genera en el hook `beforeAll` a partir de
+`skills/engineering/to-spec`. No se versiona para no duplicar la skill.

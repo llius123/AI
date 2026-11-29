@@ -1,232 +1,172 @@
-# Evals de `to-spec`
+# Evals de `to-spec` con Promptfoo
 
-Harness mínimo para ejecutar la skill `skills/engineering/to-spec` con distintos CLIs y
-modelos, y comprobar su comportamiento. Cada escenario define sus propios checks deterministas.
+Eval de la skill `skills/engineering/to-spec` con Promptfoo. Cada modelo/provider tiene su
+propio fichero de configuración; no hay un orquestador propio.
 
-- **Provider-agnostic**: el núcleo solo conoce adaptadores finos de CLI.
-- **Config-driven**: modelo y esfuerzo se eligen en `config.json`.
-- **Sin dependencias**: Node estándar y los CLIs de agentes. Git es opcional (solo para el SHA
-  de la skill).
-- **El juez solo informa**: el PASS/FAIL lo deciden los checks deterministas.
+## Qué hace la skill
+
+`to-spec` convierte la conversación actual (y lo que ya se sabe del repositorio) en una spec.
+No entrevista al usuario: sintetiza el contexto y devuelve la spec completa en la respuesta
+final, con las secciones Problem Statement, Solution, User Stories, Implementation Decisions,
+Testing Decisions, Out of Scope y Further Notes.
+
+La skill vive en `../skills/engineering/to-spec/SKILL.md`.
 
 ## Requisitos
 
-- Node 18+ (probado con Node 22).
-- `git` en el `PATH` (se usa para crear el repo vacío del workspace y para el SHA de la skill).
-- Al menos uno de:
-  - [OpenCode](https://opencode.ai) (`opencode`), autenticado.
-  - [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli) (`copilot`),
-    autenticado.
-
-Si los binarios no están en el `PATH`, se pueden indicar por configuración o por entorno:
-
-```sh
-export EVAL_OPENCODE_BIN=/ruta/a/opencode
-export EVAL_COPILOT_BIN=/ruta/a/copilot
-```
-
-En macOS, `./evals/bin/run-deepseek` detecta automáticamente el CLI que viene dentro de la
-app de OpenCode si no tienes `opencode` en el `PATH`.
-
-## Uso rápido
+- Node 22.22+ (probado con 22.23).
+- `npm install`.
+- OpenCode CLI. En macOS se usa el binario de la app
+  (`/Applications/OpenCode.app/Contents/Resources/opencode-cli`) mediante
+  `evals/bin/opencode`; también se puede apuntar otro binario con `OPENCODE_CLI_BIN` o dejar
+  `opencode` en el `PATH`.
+- Copilot CLI (`copilot`) solo para los configs de Copilot.
 
 ```sh
-# Ver qué se ejecutaría, sin lanzar nada
-node evals/run.mjs --dry-run
-
-# Ejecutar el modelo por defecto
-node evals/run.mjs
-
-# Elegir modelo(s)
-node evals/run.mjs --model opencode/sonnet-medium
-node evals/run.mjs --model opencode/sonnet-medium,copilot/gpt-high
-
-# Atajo para OpenCode con el provider nan, el modelo deepseek y el mismo juez
-./evals/bin/run-deepseek --dry-run
-./evals/bin/run-deepseek --repeat 3
-
-# Repetir para medir estabilidad
-node evals/run.mjs --model opencode/sonnet-medium --repeat 3
-
-# Desactivar el juez (nunca afecta al PASS/FAIL)
-node evals/run.mjs --no-judge
-
-# Listar modelos y escenarios
-node evals/run.mjs --list
+npm install
 ```
 
-## Configuración
+## Uso
 
-Todo vive en `evals/config.json`:
+```sh
+# Modelo por defecto: OpenCode / DeepSeek
+npm run eval
 
-```json
-{
-  "scenarios": ["to-spec/produces-spec"],
-  "defaultModel": "opencode/sonnet-medium",
-  "judgeModel": "opencode/sonnet-medium",
-  "timeoutMinutes": 10,
-  "models": {
-    "opencode/sonnet-medium": {
-      "runner": "opencode",
-      "model": "anthropic/claude-sonnet-4-5",
-      "size": "medium",
-      "sizeMode": "suffix"
-    },
-    "copilot/gpt-high": {
-      "runner": "copilot",
-      "model": "gpt-5.4",
-      "size": "high"
-    }
-  }
-}
+# Otros modelos de OpenCode
+npm run eval:sonnet          # requiere provider anthropic en OpenCode
+npm run eval:haiku           # requiere provider anthropic en OpenCode
+
+# Copilot
+npm run eval:copilot         # requiere el CLI `copilot`
+npm run eval:copilot-sonnet
+
+# Repeticiones frescas
+npm run eval -- --repeat 3 --no-cache
+
+# Validar la config sin gastar tokens
+npm run eval:validate
+
+# Visor web
+npm run view
 ```
 
-- `model` es el identificador del proveedor.
-- `opencode/deepseek` está configurado como `nan/deepseek-v4-flash`; el atajo es
-  `./evals/bin/run-deepseek`.
-- `size` es el **esfuerzo de razonamiento** (`low`, `medium`, `high`), opcional.
-- `sizeMode` solo aplica a OpenCode:
-  - `suffix` (default): `-m provider/model#medium` (OpenCode 2).
-  - `flag`: `--variant medium` (OpenCode 1.x).
-  - `none`: no enviar esfuerzo.
-- `command` (opcional) fija el binario de un modelo concreto. Si no, se usa
-  `EVAL_<RUNNER>_BIN` o el nombre por defecto.
-- `judgeModel` puede ser otro CLI/modelo. Solo se ejecuta si el escenario define criterios de
-  juez; idealmente de otra familia para reducir el sesgo.
-- `timeoutMinutes` aplica a cada ejecución.
+También se puede invocar Promptfoo directamente:
 
-### Tamaño en Copilot
+```sh
+npx promptfoo eval -c evals/promptfooconfig.yaml --no-cache
+npx promptfoo eval -c evals/promptfooconfig.copilot-gpt.yaml --no-cache
+```
 
-Copilot no tiene un flag de esfuerzo; se configura con `effortLevel` en `settings.json`. El
-adaptador crea un `COPILOT_HOME` temporal por ejecución, copia tu `settings.json` si existe y
-añade `effortLevel`.
+## Configs
 
-En macOS la autenticación vive en el llavero, así que esto no la rompe. Si tu Copilot guarda
-credenciales en texto plano dentro de `~/.copilot`, exporta `COPILOT_GITHUB_TOKEN` (o `GH_TOKEN`
-/ `GITHUB_TOKEN`) antes de lanzar la eval.
+| Fichero | Provider | Modelo | Estado |
+| --- | --- | --- | --- |
+| `promptfooconfig.yaml` | OpenCode | `nan/deepseek-v4-flash` | Funciona en este entorno |
+| `promptfooconfig.sonnet.yaml` | OpenCode | `anthropic/claude-sonnet-4-5` | Requiere provider `anthropic` |
+| `promptfooconfig.haiku.yaml` | OpenCode | `anthropic/claude-haiku-4-5` | Requiere provider `anthropic` |
+| `promptfooconfig.copilot-gpt.yaml` | Copilot | `gpt-5.4` | Requiere `copilot` |
+| `promptfooconfig.copilot-sonnet.yaml` | Copilot | `claude-sonnet-5.5` | Requiere `copilot` |
+
+Cada config define su propio bloque `providers`; para añadir un modelo se copia un config y se
+cambia `model`/`size`.
+
+## Estructura
+
+```
+evals/
+  promptfooconfig*.yaml     # un config por modelo/provider
+  prompts/to-spec.md        # petición + invocación de la skill
+  assertions/
+    spec-sections.js        # check de las 7 secciones
+  extensions/
+    setup-skill.js          # copia la skill al fixture en beforeAll
+  providers/
+    process.js              # spawn con timeout, entorno y logs
+    opencode.js             # provider custom sobre `opencode run`
+    copilot.js              # provider custom sobre `copilot`
+  bin/
+    opencode                # wrapper que usa el CLI de la app en macOS
+  fixtures/
+    to-spec/                # workspace base (vacío)
+```
+
+`fixtures/to-spec/.agents/skills/to-spec/` se genera en `beforeAll` a partir de
+`skills/engineering/to-spec` y se borra en `afterAll`. No se versiona: la skill sigue teniendo
+una única fuente de verdad.
 
 ## Cómo funciona una ejecución
 
-1. Crea un workspace vacío en el directorio temporal del sistema (fuera del repo) y hace
-   `git init` (sin ficheros de proyecto).
-2. Copia la skill a `.agents/skills/to-spec`.
-3. Lanza el CLI con el prompt del escenario y un timeout.
-4. Recoge la respuesta final del agente.
-5. Ejecuta los checks deterministas y, si está activo, el juez.
-6. Escribe resultados en `evals/results/<timestamp>/`.
+1. Promptfoo ejecuta el hook `beforeAll` y copia la skill al fixture.
+2. El provider crea un workspace temporal y copia el contenido del fixture.
+3. Ejecuta el CLI correspondiente con ese workspace como `cwd`.
+4. Extrae la respuesta final del agente:
+   - OpenCode: últimos eventos `text` del stream JSON.
+   - Copilot: `stdout`.
+5. OpenCode además normaliza las llamadas a la tool `skill` en `metadata.skillCalls`, para que
+   la assertion `skill-used` funcione.
+6. Promptfoo ejecuta las assertions y borra el workspace temporal.
 
-El workspace vive fuera del repo a propósito: si el agente puede leer `evals/`, encuentra la
-respuesta esperada en los checks o en la documentación y la eval da un falso positivo.
+El workspace vive fuera del repo, así que el agente no puede leer `evals/`.
 
-## PASS/FAIL
+## Checks
 
-- **Por ejecución**: binario. Todos los checks deben pasar.
-- **Por repetición**: porcentaje. `--repeat 3` da `0/3`, `1/3`, etc.
-- **Por check**: porcentaje de runs donde pasó cada check.
-- **Juez**: porcentaje de criterios, solo informativo.
+- `skill-used: to-spec` (solo OpenCode): confirma que el agente invocó la skill.
+- `spec-sections` (OpenCode y Copilot): confirma que la respuesta final incluye las 7 secciones
+  de la plantilla con el mismo criterio que el harness anterior.
 
-Lectura recomendada:
+El juez LLM no está en la v1. Si se añade, debe ir con `weight: 0` para que informe sin cambiar
+el PASS/FAIL.
 
-| Resultado de N runs | Interpretación |
-| --- | --- |
-| N/N PASS | Funciona en esa configuración |
-| 1..N-1 / N | Flaky: mirar qué check falla |
-| 0/N o error duro | Roto o entorno mal configurado |
+## Repeticiones y caché
 
-Un solo run no declara que la skill esté rota. Para validar un cambio, usa `--repeat 3` y exige
-3/3 en los checks duros.
+Para medir estabilidad:
 
-## Escenarios
-
-```
-evals/scenarios/to-spec/produces-spec/
-  scenario.md   # petición del usuario
-  eval.mjs      # checks(ctx) + criterios del juez
+```sh
+npm run eval -- --repeat 3 --no-cache
 ```
 
-El escenario actual pide convertir una petición en una spec. El check comprueba que la
-respuesta final incluye las 7 secciones de la plantilla de la skill. No usa juez ni `gh`.
+`evaluateOptions.cache: false` ya está en los configs, pero `--no-cache` deja la intención
+explícita. Un solo run no declara que la skill esté rota.
 
-`checks(ctx)` recibe:
+## Resultados y CI
 
-```js
-{
-  run,         // { exitCode, timedOut, durationMs, stdout, stderr }
-  finalOutput, // solo la respuesta final del agente (sin salidas de tools)
-  runDir,      // directorio de artefactos
-  env,         // entorno usado por el CLI
-}
+Promptfoo guarda los resultados en su store local. Para exportarlos:
+
+```sh
+npx promptfoo eval -c evals/promptfooconfig.yaml -o evals/results.json
+npx promptfoo view
 ```
 
-Cada check devuelve `{ id, pass, detail }`. Si el escenario define criterios de `judge`, el
-juez recibe `context.md` con la petición, la respuesta final y un resumen de la ejecución;
-escribe `verdict.json`. Si `judge` está vacío, no se ejecuta.
+Promptfoo devuelve exit code `100` cuando hay fallos. Para CI se usa:
 
-## Añadir un runner
-
-1. Crea `evals/runners/<nombre>.mjs` con:
-
-```js
-export default {
-  name: "mi-cli",
-  defaultCommand: "mi-cli",
-  versionArgs: ["--version"],
-  skillsDir: ".agents/skills",
-  skillPrefix: "Usa la skill /to-spec...",
-  build({ cwd, prompt, model, size, sizeMode, command }) {
-    return { command, args: ["...", prompt] };
-  },
-  run({ command, args, cwd, env, timeoutMs }) {
-    return spawnCapture({ command, args, cwd, env, timeoutMs });
-  },
-  // prepare({ runDir, size, env }) opcional, para config por fichero.
-  // finalText({ stdout }) opcional: extrae la respuesta final del agente de stdout.
-  // Si no se define, se usa stdout tal cual.
-};
+```sh
+PROMPTFOO_FAILED_TEST_EXIT_CODE=1 npm run eval:ci
 ```
 
-2. Añade una entrada en `config.json` con `runner: "<nombre>"`.
+## Añadir un modelo
 
-No hay que tocar el núcleo.
-
-## Añadir un escenario
-
-1. Crea `evals/scenarios/<grupo>/<nombre>/scenario.md` con la petición.
-2. Crea `eval.mjs` exportando `checks(ctx)` y `judge`.
-3. Añádelo a `scenarios` en `config.json`.
-
-El `scenario.md` debe incluir el contexto suficiente para que la skill no tenga que entrevistar.
-No hace falta un repo de ejemplo: el workspace se crea vacío y todo el contexto vive en la
-petición. En `produces-spec` la petición describe la feature y la skill debe devolver la spec
-con la plantilla completa.
-
-## Artefactos
-
-Por cada run:
-
-```
-evals/.work/<timestamp>/<scenario>/<modelo>/run-<N>/
-evals/results/<timestamp>/<scenario>__<modelo>__run-N.json
-evals/results/<timestamp>/summary.md
-evals/results/<timestamp>/summary.json
-```
-
-Dentro de `run-<N>/` quedan `stdout.log`, `stderr.log`, `final-output.txt` (respuesta final
-del agente, sin salidas de tools), `result.json` y, si aplica, `judge/verdict.json`. El
-workspace vive en el sandbox temporal; `result.json` guarda su ruta en `artifacts`.
-
-`.work/` y `results/` están ignorados por git.
+1. Copia `evals/promptfooconfig.yaml` a `evals/promptfooconfig.<nombre>.yaml`.
+2. Cambia el bloque `providers.config` (`command`, `model`, `size`).
+3. Añade un script en `package.json` si quieres un atajo.
+4. Ejecuta `npx promptfoo validate config -c evals/promptfooconfig.<nombre>.yaml`.
 
 ## Troubleshooting
 
-- **`command not found`**: el CLI no está en el `PATH`; usa `EVAL_OPENCODE_BIN` /
-  `EVAL_COPILOT_BIN` o `command` en la config.
-- **El agente no usa la skill**: comprueba que la skill se copió a `.agents/skills/to-spec` y
-  que el `skillPrefix` del adaptador la invoca (`@to-spec` en OpenCode, `/to-spec` en Copilot).
-- **La spec no aparece en `final-output.txt`**: revisa `stdout.log`. Si el agente la escribió
-  en un fichero del workspace, el check no la verá; la skill debe incluirla en la respuesta final.
-- **`size` en OpenCode falla**: si usas OpenCode 1.x, pon `"sizeMode": "flag"`.
-- **El juez falla**: es informativo; revisa `judge/stdout.log` y `judge/verdict.json`. Si el
-  CLI del juez no está instalado, usa `--no-judge` o cambia `judgeModel`.
-- **Copilot no arranca con `size`**: revisa la autenticación con `COPILOT_HOME` temporal; usa
-  `--no-judge` o quita `size` de esa entrada.
+- **`Model unavailable`**: el modelo no existe en la configuración de OpenCode. Comprueba
+  `opencode models`.
+- **`copilot: command not found`**: instala y autentica Copilot CLI, o usa solo los configs de
+  OpenCode.
+- **La skill no se usa**: revisa que `fixtures/to-spec/.agents/skills/to-spec/SKILL.md` exista
+  durante el run (lo crea `beforeAll`) y que `skill_invocation` sea `@to-spec`.
+- **`skill-used` falla pero la respuesta es correcta**: revisa `metadata.skillCalls` en el JSON
+  de resultados; el agente pudo responder sin invocar la tool.
+- **Copilot con `size` no arranca**: revisa la autenticación con `COPILOT_HOME` temporal; el
+  provider copia `settings.json` y añade `effortLevel`.
+
+## Nota sobre el SDK nativo
+
+Promptfoo tiene un provider `opencode:sdk`, pero el SDK 1.19.6 no es compatible con el CLI de
+la app (2.4.2): falla al arrancar el servidor y al crear la sesión. Por eso se usa un provider
+custom sobre `opencode run`, que conserva la autenticación de la app, el aislamiento y
+`skill-used`. Si en el futuro el SDK y el CLI se alinean, se puede volver al provider nativo
+cambiando solo el bloque `providers`.
