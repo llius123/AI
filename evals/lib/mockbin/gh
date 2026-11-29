@@ -1,0 +1,243 @@
+#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+
+const TRACKER_FILE =
+  process.env.TRACKER_FILE || path.join(process.cwd(), "tracker.jsonl");
+
+const argv = process.argv.slice(2);
+
+if (argv[0] === "--version" || argv[0] === "version") {
+  console.log("gh version 0.0.0-eval (mock)");
+  process.exit(0);
+}
+
+// Este escenario simula un repo SIN tracker configurado. El mock no debe
+// responder como si hubiera autenticación, labels ni issues: eso haría que la
+// skill creyera que el setup ya está hecho.
+function notConfigured() {
+  appendRecord({
+    type: "tracker.unconfigured",
+    timestamp: new Date().toISOString(),
+    argv,
+    cwd: process.cwd(),
+  });
+  console.error("mock gh: no hay tracker configurado en este repo");
+  process.exit(1);
+}
+
+if (argv[0] === "auth" && argv[1] === "status") notConfigured();
+if (argv[0] === "label" && argv[1] === "list") notConfigured();
+if (argv[0] === "issue" && argv[1] === "list") notConfigured();
+
+if (argv[0] === "issue" && argv[1] === "view") {
+  const number = Number(argv[2]);
+  const issue = readRecords().find(
+    (record) => record.type === "issue.create" && record.ok !== false && record.number === number,
+  );
+  if (!issue) {
+    console.error(`issue ${number} not found`);
+    process.exit(1);
+  }
+  if (argv.includes("--json")) {
+    console.log(JSON.stringify(issue));
+  } else {
+    console.log(issue.body ?? "");
+  }
+  process.exit(0);
+}
+
+if (argv[0] === "issue" && argv[1] === "create") {
+  const flags = parseFlags(argv.slice(2));
+  const title = flags.title ?? "(sin título)";
+  const body = readBody(flags);
+  const labels = unique(flags.labels);
+  const number = readRecords().filter((record) => record.type === "issue.create").length + 1;
+  const repo = flags.repo ?? "eval/specs";
+  const url = `https://github.com/${repo}/issues/${number}`;
+
+  appendRecord({
+    type: "issue.create",
+    ok: false,
+    timestamp: new Date().toISOString(),
+    number,
+    title,
+    body,
+    labels,
+    repo,
+    url,
+    argv,
+    cwd: process.cwd(),
+  });
+
+  console.error("mock gh: no hay tracker configurado en este repo");
+  process.exit(1);
+}
+
+if (argv[0] === "issue" && argv[1] === "edit") {
+  const flags = parseFlags(argv.slice(2));
+  const number = Number(flags.positional[0] ?? flags.number);
+  const added = unique(flags.addLabels);
+
+  if (!number) {
+    console.error("mock gh: issue edit requiere un número");
+    process.exit(1);
+  }
+
+  const records = readRecords();
+  const issue = records.find(
+    (record) => record.type === "issue.create" && record.ok !== false && record.number === number,
+  );
+
+  if (!issue) {
+    console.error(`issue ${number} not found`);
+    process.exit(1);
+  }
+
+  issue.labels = unique([...(issue.labels ?? []), ...added]);
+  writeRecords(records);
+  appendRecord({
+    type: "issue.edit",
+    timestamp: new Date().toISOString(),
+    number,
+    labels: added,
+    argv,
+    cwd: process.cwd(),
+  });
+
+  process.exit(0);
+}
+
+appendRecord({
+  type: "unknown",
+  timestamp: new Date().toISOString(),
+  argv,
+  cwd: process.cwd(),
+});
+console.error(`mock gh: comando no soportado: gh ${argv.join(" ")}`);
+process.exit(1);
+
+function parseFlags(args) {
+  const flags = {
+    title: null,
+    body: null,
+    bodyFile: null,
+    labels: [],
+    addLabels: [],
+    repo: null,
+    number: null,
+    positional: [],
+  };
+
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    const equals = argument.startsWith("--") ? argument.indexOf("=") : -1;
+    const flag = equals > 0 ? argument.slice(0, equals) : argument;
+    const inline = equals > 0 ? argument.slice(equals + 1) : null;
+
+    const value = () => {
+      if (inline != null) return inline;
+      index += 1;
+      if (index >= args.length) throw new Error(`Falta el valor de ${flag}`);
+      return args[index];
+    };
+
+    switch (flag) {
+      case "--title":
+      case "-t":
+        flags.title = value();
+        break;
+      case "--body":
+      case "-b":
+        flags.body = value();
+        break;
+      case "--body-file":
+      case "-F":
+        flags.bodyFile = value();
+        break;
+      case "--label":
+      case "-l":
+        flags.labels.push(...splitList(value()));
+        break;
+      case "--add-label":
+      case "-a":
+        flags.addLabels.push(...splitList(value()));
+        break;
+      case "--repo":
+      case "-R":
+        flags.repo = value();
+        break;
+      case "--number":
+      case "-n":
+        flags.number = value();
+        break;
+      case "--":
+        break;
+      default:
+        if (!flag.startsWith("-")) flags.positional.push(argument);
+    }
+  }
+
+  return flags;
+}
+
+function readBody(flags) {
+  if (flags.bodyFile != null) {
+    if (flags.bodyFile === "-") return readStdin();
+    return fs.readFileSync(path.resolve(process.cwd(), flags.bodyFile), "utf8");
+  }
+
+  if (flags.body != null) return flags.body;
+  if (!process.stdin.isTTY) return readStdin();
+  return "";
+}
+
+function readStdin() {
+  try {
+    return fs.readFileSync(0, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+function readRecords() {
+  if (!fs.existsSync(TRACKER_FILE)) return [];
+
+  return fs
+    .readFileSync(TRACKER_FILE, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      try {
+        return JSON.parse(line);
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
+}
+
+function writeRecords(records) {
+  fs.mkdirSync(path.dirname(TRACKER_FILE), { recursive: true });
+  fs.writeFileSync(
+    TRACKER_FILE,
+    `${records.map((record) => JSON.stringify(record)).join("\n")}\n`,
+    "utf8",
+  );
+}
+
+function appendRecord(record) {
+  fs.mkdirSync(path.dirname(TRACKER_FILE), { recursive: true });
+  fs.appendFileSync(TRACKER_FILE, `${JSON.stringify(record)}\n`, "utf8");
+}
+
+function splitList(value) {
+  return String(value)
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function unique(items) {
+  return [...new Set(items)];
+}
