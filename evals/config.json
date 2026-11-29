@@ -1,5 +1,7 @@
 {
-  "scenarios": ["to-spec/setup-required"],
+  "scenarios": [
+    "to-spec/produces-spec"
+  ],
   "defaultModel": "opencode/sonnet-medium",
   "judgeModel": "opencode/sonnet-medium",
   "timeoutMinutes": 10,

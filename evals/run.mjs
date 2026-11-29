@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 
 import {
-  MOCKBIN_DIR,
   RESULTS_DIR,
   WORK_DIR,
   loadConfig,
@@ -12,7 +11,7 @@ import {
   resolveModel,
 } from "./lib/config.mjs";
 import { runChecks, runJudge } from "./lib/grade.mjs";
-import { installSkill, prepareWorkspace, readTracker, skillState } from "./lib/repo.mjs";
+import { installSkill, prepareWorkspace, skillState } from "./lib/repo.mjs";
 import { buildSummaryMarkdown, printConsole } from "./lib/report.mjs";
 import { getVersion } from "./lib/runner.mjs";
 import {
@@ -144,10 +143,9 @@ async function executeRun({
   try {
     prepareWorkspace(workspaceDir);
     installSkill(workspaceDir, model.adapter.skillsDir);
-    const binDir = installMockbin(sandboxDir);
 
     const prompt = `${model.adapter.skillPrefix}\n\n${scenario.text}`;
-    let env = buildBaseEnv({ sandboxDir, binDir, workspaceDir, scenario, model });
+    let env = buildBaseEnv({ workspaceDir });
 
     if (model.adapter.prepare) {
       env = await model.adapter.prepare({
@@ -181,14 +179,7 @@ async function executeRun({
     const finalOutput = extractFinalOutput(model, run);
     writeFile(path.join(runDir, "final-output.txt"), finalOutput);
 
-    const tracker = readTracker(path.join(sandboxDir, "tracker.jsonl"));
-    const spec = tracker.issues[0]?.body ?? "";
-
-    writeFile(path.join(runDir, "spec.md"), spec);
-
     const ctx = {
-      tracker,
-      spec,
       run,
       finalOutput,
       runDir,
@@ -294,24 +285,11 @@ function artifactPaths(runDir, sandboxDir) {
     stdout: path.join(runDir, "stdout.log"),
     stderr: path.join(runDir, "stderr.log"),
     finalOutput: path.join(runDir, "final-output.txt"),
-    tracker: path.join(sandboxDir, "tracker.jsonl"),
-    spec: path.join(runDir, "spec.md"),
     workspace: path.join(sandboxDir, "workspace"),
   };
 }
 
-function installMockbin(sandboxDir) {
-  const binDir = path.join(sandboxDir, "bin");
-  fs.mkdirSync(binDir, { recursive: true });
-  const destination = path.join(binDir, "gh");
-  fs.copyFileSync(path.join(MOCKBIN_DIR, "gh"), destination);
-  fs.chmodSync(destination, 0o755);
-  return binDir;
-}
-
-function buildBaseEnv({ sandboxDir, binDir, workspaceDir }) {
-  const pathValue = `${binDir}${path.delimiter}${process.env.PATH ?? ""}`;
-
+function buildBaseEnv({ workspaceDir }) {
   // El agente no necesita las variables EVAL_* del harness; si las ve, puede
   // usarlas para localizar el repo y leer los checks.
   const base = {};
@@ -321,10 +299,8 @@ function buildBaseEnv({ sandboxDir, binDir, workspaceDir }) {
 
   return {
     ...base,
-    PATH: pathValue,
     PWD: workspaceDir,
     OLDPWD: workspaceDir,
-    TRACKER_FILE: path.join(sandboxDir, "tracker.jsonl"),
     NO_COLOR: "1",
     FORCE_COLOR: "0",
     CI: "1",

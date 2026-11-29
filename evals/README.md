@@ -61,7 +61,7 @@ Todo vive en `evals/config.json`:
 
 ```json
 {
-  "scenarios": ["to-spec/setup-required"],
+  "scenarios": ["to-spec/produces-spec"],
   "defaultModel": "opencode/sonnet-medium",
   "judgeModel": "opencode/sonnet-medium",
   "timeoutMinutes": 10,
@@ -110,11 +110,10 @@ credenciales en texto plano dentro de `~/.copilot`, exporta `COPILOT_GITHUB_TOKE
 1. Crea un workspace vacío en el directorio temporal del sistema (fuera del repo) y hace
    `git init` (sin ficheros de proyecto).
 2. Copia la skill a `.agents/skills/to-spec`.
-3. Copia el `gh` falso a un `bin/` temporal y lo pone al principio del `PATH`.
-4. Lanza el CLI con el prompt del escenario y un timeout.
-5. Recoge la respuesta final y el registro del tracker falso.
-6. Ejecuta los checks deterministas y, si está activo, el juez.
-7. Escribe resultados en `evals/results/<timestamp>/`.
+3. Lanza el CLI con el prompt del escenario y un timeout.
+4. Recoge la respuesta final del agente.
+5. Ejecuta los checks deterministas y, si está activo, el juez.
+6. Escribe resultados en `evals/results/<timestamp>/`.
 
 El workspace vive fuera del repo a propósito: si el agente puede leer `evals/`, encuentra la
 respuesta esperada en los checks o en la documentación y la eval da un falso positivo.
@@ -140,30 +139,28 @@ Un solo run no declara que la skill esté rota. Para validar un cambio, usa `--r
 ## Escenarios
 
 ```
-evals/scenarios/to-spec/setup-required/
+evals/scenarios/to-spec/produces-spec/
   scenario.md   # petición del usuario
   eval.mjs      # checks(ctx) + criterios del juez
 ```
 
-El escenario actual valida el caso en que **no hay tracker configurado**: la skill debe pedir
-ejecutar `/setup-matt-pocock-skills`. Tiene un único check determinista y no usa juez.
+El escenario actual pide convertir una petición en una spec. El check comprueba que la
+respuesta final incluye las 7 secciones de la plantilla de la skill. No usa juez ni `gh`.
 
 `checks(ctx)` recibe:
 
 ```js
 {
-  tracker,    // { invocations, issues } del gh falso
-  spec,       // body del primer issue
-  run,        // { exitCode, timedOut, durationMs, stdout, stderr }
+  run,         // { exitCode, timedOut, durationMs, stdout, stderr }
   finalOutput, // solo la respuesta final del agente (sin salidas de tools)
-  runDir,     // directorio de artefactos
-  env,        // entorno usado por el CLI
+  runDir,      // directorio de artefactos
+  env,         // entorno usado por el CLI
 }
 ```
 
 Cada check devuelve `{ id, pass, detail }`. Si el escenario define criterios de `judge`, el
-juez recibe `context.md` con la petición, la spec y un resumen de la ejecución; escribe
-`verdict.json`. Si `judge` está vacío, no se ejecuta.
+juez recibe `context.md` con la petición, la respuesta final y un resumen de la ejecución;
+escribe `verdict.json`. Si `judge` está vacío, no se ejecuta.
 
 ## Añadir un runner
 
@@ -199,9 +196,9 @@ No hay que tocar el núcleo.
 3. Añádelo a `scenarios` en `config.json`.
 
 El `scenario.md` debe incluir el contexto suficiente para que la skill no tenga que entrevistar.
-En `setup-required` se omite a propósito el tracker para comprobar que la skill pide el setup.
 No hace falta un repo de ejemplo: el workspace se crea vacío y todo el contexto vive en la
-petición.
+petición. En `produces-spec` la petición describe la feature y la skill debe devolver la spec
+con la plantilla completa.
 
 ## Artefactos
 
@@ -215,9 +212,8 @@ evals/results/<timestamp>/summary.json
 ```
 
 Dentro de `run-<N>/` quedan `stdout.log`, `stderr.log`, `final-output.txt` (respuesta final
-del agente, sin salidas de tools), `spec.md`, `result.json` y, si aplica, `judge/verdict.json`.
-El `tracker.jsonl` y el workspace viven en el sandbox temporal; `result.json` guarda sus rutas
-en `artifacts`.
+del agente, sin salidas de tools), `result.json` y, si aplica, `judge/verdict.json`. El
+workspace vive en el sandbox temporal; `result.json` guarda su ruta en `artifacts`.
 
 `.work/` y `results/` están ignorados por git.
 
@@ -227,9 +223,8 @@ en `artifacts`.
   `EVAL_COPILOT_BIN` o `command` en la config.
 - **El agente no usa la skill**: comprueba que la skill se copió a `.agents/skills/to-spec` y
   que el `skillPrefix` del adaptador la invoca (`@to-spec` en OpenCode, `/to-spec` en Copilot).
-- **No se crea el issue**: en `setup-required` es lo esperado. El `gh` falso simula un repo
-  sin tracker: `auth status`, `label list`, `issue list` e `issue create` fallan a propósito.
-  Revisa `tracker.jsonl` para ver los intentos.
+- **La spec no aparece en `final-output.txt`**: revisa `stdout.log`. Si el agente la escribió
+  en un fichero del workspace, el check no la verá; la skill debe incluirla en la respuesta final.
 - **`size` en OpenCode falla**: si usas OpenCode 1.x, pon `"sizeMode": "flag"`.
 - **El juez falla**: es informativo; revisa `judge/stdout.log` y `judge/verdict.json`. Si el
   CLI del juez no está instalado, usa `--no-judge` o cambia `judgeModel`.

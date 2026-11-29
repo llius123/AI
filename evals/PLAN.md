@@ -14,7 +14,7 @@ sin tocar el núcleo.
 
 La eval responde a una pregunta simple:
 
-> Dada una petición, ¿la skill pide ejecutar el setup cuando no hay tracker configurado?
+> Dada una petición, ¿la skill devuelve una spec con la plantilla completa, sin publicar en ningún tracker?
 
 Principios:
 
@@ -38,7 +38,7 @@ Alternativas consideradas y descartadas para la v1:
 | Inspect / DeepEval / pytest | Python y más infraestructura de la necesaria para una skill. |
 | Golden files / snapshots | Las specs varían legítimamente entre ejecuciones. Generan ruido y falsos fallos. |
 | "Eval como skill" (el agente se autoevalúa) | No hay aserciones deterministas y el evaluador comparte sesgo con el evaluado. |
-| Llamar a la API del modelo directamente | No prueba la skill como se usa: descubrimiento, permisos, herramientas y publicación en el tracker. |
+| Llamar a la API del modelo directamente | No prueba la skill como se usa: descubrimiento, permisos y herramientas. |
 
 El harness propio son ~300 líneas y hace exactamente lo que necesitamos. Si en el futuro hace
 falta algo más, se puede migrar sin perder los escenarios ni las rúbricas.
@@ -56,7 +56,6 @@ run.mjs                orquesta una ejecución (CLI + fichero de resultados)
   lib/grade.mjs        ejecuta checks deterministas + juez
   lib/report.mjs       resumen en consola y summary.md
   runners/<cli>.mjs    adaptadores (opencode, copilot)
-  lib/mockbin/gh       tracker falso para los escenarios
 ```
 
 El núcleo solo conoce el contrato de runner. Añadir un CLI nuevo = un fichero de adaptador y
@@ -118,7 +117,7 @@ Un único `evals/config.json` (JSON para no meter un parser de YAML/TOML):
 
 ```json
 {
-  "scenarios": ["to-spec/setup-required"],
+  "scenarios": ["to-spec/produces-spec"],
   "defaultModel": "opencode/sonnet-medium",
   "judgeModel": "opencode/sonnet-medium",
   "timeoutMinutes": 10,
@@ -151,20 +150,20 @@ Un único `evals/config.json` (JSON para no meter un parser de YAML/TOML):
 Un escenario es una carpeta:
 
 ```
-evals/scenarios/to-spec/setup-required/
+evals/scenarios/to-spec/produces-spec/
   scenario.md   # petición del usuario
   eval.mjs      # checks deterministas + criterios del juez
 ```
 
 `scenario.md` contiene la petición que la skill debe convertir en spec. No hace falta una
-conversación previa: el escenario es una única petición. En este caso **no se menciona el
-tracker ni la label**, a propósito: así se comprueba que la skill detecta que falta el setup.
+conversación previa: el escenario es una única petición. En `produces-spec` la petición
+describe la feature y la skill debe devolver la spec completa; no hay tracker ni publicación.
 
 `eval.mjs` exporta:
 
 ```js
 export function checks(ctx) {
-  // ctx = { tracker, spec, run, runDir, env }
+  // ctx = { run, finalOutput, runDir, env }
   // devuelve [{ id, pass, detail }]
 }
 
@@ -181,37 +180,27 @@ No se inventa un DSL declarativo: una función JS pequeña es menos código y m�
   1. Crea un workspace en el directorio temporal del sistema (fuera del repo) y hace `git init`
      + commit vacío. La ruta no incluye el nombre del escenario ni del modelo.
   2. Copia `skills/engineering/to-spec` a `.agents/skills/to-spec` (sirve para OpenCode y Copilot).
-  3. Copia `lib/mockbin/gh` a un `bin/` temporal y lo pone al principio del `PATH`.
 - El `git init` no añade código: solo marca la raíz del proyecto para que el CLI no suba al
   repo padre. No se recogen `git status`/`git diff` ni se comprueban cambios de código. El
   escenario solo mira la respuesta final del agente.
 - **Aislamiento del harness**: el agente no debe poder leer `evals/`. Si el workspace está
   dentro del repo, el modelo puede hacer `grep`/`cat` sobre `eval.mjs`, `README.md` o los
-  resultados y copiar de ahí la respuesta esperada. Por eso el workspace, el `gh` falso y
-  `tracker.jsonl` viven en un sandbox temporal, y las variables `EVAL_*` no se pasan al
-  agente. Los artefactos del harness siguen en `evals/.work` y `evals/results`.
+  resultados y copiar de ahí la respuesta esperada. Por eso el workspace vive en un sandbox
+  temporal y las variables `EVAL_*` no se pasan al agente. Los artefactos del harness siguen
+  en `evals/.work` y `evals/results`.
 - Cada run tiene su propio sandbox, sin estado compartido.
 
-### 3.7 Tracker falso
+### 3.7 Sin tracker falso
 
-`evals/lib/mockbin/gh` es un ejecutable que:
-
-- Registra cada invocación en `$TRACKER_FILE` (JSON lines): argumentos, `--title`,
-  `--body`, `--body-file` y stdin.
-- Simula un repo **sin tracker**: `auth status`, `label list`, `issue list` e `issue create`
-  fallan con exit code 1. Así el entorno es coherente con el escenario y la skill no puede
-  creer que el setup ya está hecho.
-- Si la skill intenta `issue create`, queda registrado con `ok: false` para inspección.
-
-Ventajas: offline, determinista, sin credenciales, y funciona igual para OpenCode y Copilot. El
-`scenario.md` no menciona el tracker; el `gh` falso solo existe para que el agente no use el
-`gh` real y para dejar rastro de los intentos.
+La skill no publica en ningún tracker: solo genera la spec. Por eso el harness no instala
+ningún `gh` falso ni pasa variables de tracker. Si el agente intenta usar `gh`, usará el del
+host, pero la skill no debería tener ningún motivo para hacerlo.
 
 ### 3.8 Grading en dos capas
 
 **Capa 1 — check determinista (el gate):**
 
-- La respuesta final del agente menciona `/setup-matt-pocock-skills`.
+- La respuesta final del agente incluye las 7 secciones de la plantilla de la skill.
 
 Si el CLI falla o no termina, no hay respuesta final y el check falla.
 
@@ -273,7 +262,7 @@ evals/results/<timestamp>/summary.md
 
 El JSON guarda: escenario, alias/modelo/size, runner y versión del CLI, SHA y estado dirty de
 la skill, duración, exit code, checks, veredicto del juez y rutas a los artefactos crudos
-(stdout, stderr, `final-output.txt`, `tracker.jsonl`, `spec.md`, `verdict.json`).
+(stdout, stderr, `final-output.txt`, `verdict.json`).
 
 `final-output.txt` guarda solo el texto final del agente. Es importante para los checks de
 contenido: el stream completo incluye la salida de la tool `skill`, que contiene el texto de
@@ -284,7 +273,7 @@ PASS. Los checks deben leer `ctx.finalOutput`.
 
 | Escenario | Modelo | Run | Checks | Juez (info) | Resultado | Duración |
 | --- | --- | --- | --- | --- | --- | --- |
-| to-spec/setup-required | opencode/sonnet-medium | 1/1 | 1/1 | off | PASS | 12s |
+| to-spec/produces-spec | opencode/sonnet-medium | 1/1 | 1/1 | off | PASS | 12s |
 
 Exit code 1 si falla algún check determinista. El juez nunca cambia el exit code. Sin
 snapshots ni golden files: la varianza del LLM es esperada y se gestiona con `--repeat N`
@@ -296,9 +285,8 @@ Los CLIs cargan configuración global (hooks, MCP, memoria, instrucciones global
 que la eval sea reproducible:
 
 - `cwd` siempre un workspace vacío fuera del repo (sandbox temporal).
-- `PATH` con el `gh` falso copiado a un `bin/` temporal delante.
 - Las variables `EVAL_*` del harness **no** se pasan al agente: podrían revelar dónde está el
-  repo. El tracker se pasa como `TRACKER_FILE` dentro del sandbox.
+  repo.
 - En Copilot, `--trust-folder` evita el prompt de confianza y un `COPILOT_HOME` temporal aísla
   `settings.json` (incluido `effortLevel`) sin perder las credenciales del host.
 - En OpenCode, `--auto` evita bloqueos por permisos; el `cwd` del proceso fija el proyecto
@@ -312,7 +300,7 @@ que la eval sea reproducible:
 3. Crear el workspace vacío y copiar la skill.
 4. Instalar la skill en el directorio que espera el adaptador.
 5. Construir el prompt (`skillPrefix` + `scenario.md`) y lanzar el CLI con timeout.
-6. Recoger artefactos: stdout, stderr, tracker, diff, transcripción si existe.
+6. Recoger artefactos: stdout, stderr, respuesta final y diff si existe.
 7. Ejecutar `eval.mjs` (checks) y, si aplica, el juez.
 8. Escribir resultado + summary y salir con 0/1.
 
@@ -320,7 +308,7 @@ que la eval sea reproducible:
 
 | Fase | Contenido | Criterio de "hecho" |
 | --- | --- | --- |
-| 1. Núcleo + OpenCode | `run.mjs`, config, runner, mock `gh`, escenario `setup-required`, check determinista | `node evals/run.mjs --dry-run` imprime el argv; una ejecución real pide el setup |
+| 1. Núcleo + OpenCode | `run.mjs`, config, runner, escenario `produces-spec`, check determinista | `node evals/run.mjs --dry-run` imprime el argv; una ejecución real devuelve la spec |
 | 2. Copilot CLI | Adaptador `copilot` + entrada de config | El mismo escenario corre con OpenCode y Copilot, y el summary los compara |
 | 3. Juez | `grade.mjs` + `judgeModel` + `verdict.json` | El juez devuelve criterios válidos y se muestran sin alterar PASS/FAIL |
 | 4. Pulido | `summary.md`, `.gitignore`, README de `evals/`, `--repeat` | Documentación suficiente para añadir un escenario sin leer el código |
@@ -358,9 +346,7 @@ pueden usar binarios simulados con `EVAL_OPENCODE_BIN` / `EVAL_COPILOT_BIN`.
 | Un CLI se queda esperando un permiso | Flags de auto-aprobación por adaptador + timeout con kill del process group. |
 | Copilot no activa la skill o pide confirmación | Invocación explícita `/to-spec`, `--no-ask-user`, `--allow-all-tools` y `--trust-folder`. `--no-ask-user` desactiva las preguntas interactivas, así que el criterio "no entrevista" se evalúa sobre el texto final, no sobre la herramienta. |
 | `effortLevel` de Copilot vive en settings, no en un flag | El adaptador usa un `COPILOT_HOME` temporal por run; si eso rompe la autenticación en la versión instalada, `size` se marca como no soportado en Copilot. |
-| La skill intenta publicar sin tracker | Esta eval no lo comprueba; el `gh` falso lo registra en `tracker.jsonl` para revisión manual. |
 | El juez es no determinista | Criterios binarios y observables, modelo fijo, gate determinista, `--no-judge`. |
-| El mock de `gh` no cubre la forma de invocación | Soportar `--body`, `--body-file` y stdin; registrar argv completo para depurar. |
 | Configuración global del host contamina la eval | Settings aislados donde el CLI lo permita; documentar lo que no se puede aislar. |
 | Coste/latencia | Workspace mínimo, timeout, un escenario, `--repeat` solo cuando se pida. |
 
@@ -372,14 +358,14 @@ pueden usar binarios simulados con `EVAL_OPENCODE_BIN` / `EVAL_COPILOT_BIN`.
    deterministas son el único gate.
 3. **Runners v1: OpenCode y GitHub Copilot CLI**. Claude Code, Gemini CLI y Codex quedan fuera
    de la v1, pero la arquitectura de adaptadores los admite después.
-4. **Un solo escenario en v1: `setup-required`**. Valida que, sin tracker configurado, la skill
-   pide ejecutar `/setup-matt-pocock-skills`.
+4. **Un solo escenario en v1: `produces-spec`**. Valida que la skill convierte una petición
+   en una spec con las secciones de la plantilla, sin publicar en ningún tracker.
 
-### ¿Qué es `setup-required`?
+### ¿Qué es `produces-spec`?
 
-Es el caso en el que la skill no recibe el tracker ni el vocabulario de triage. La petición
-no los menciona a propósito: la skill debe detectar que falta el setup y pedir
-`/setup-matt-pocock-skills`. Es una eval determinista, con un solo check y sin juez.
+Es el caso en el que la skill recibe una petición de feature y debe devolver la spec completa:
+problema, solución, historias de usuario, decisiones de implementación y testing, fuera de
+alcance y notas. No hay tracker ni `gh`. Es una eval determinista, con un solo check y sin juez.
 
 ### Nota de entorno
 

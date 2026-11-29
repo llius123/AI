@@ -33,29 +33,6 @@ export function installSkill(projectDir, skillsDir) {
   fs.cpSync(SKILL_DIR, destination, { recursive: true });
 }
 
-export function readTracker(file) {
-  const result = { invocations: [], issues: [] };
-
-  if (!fs.existsSync(file)) return result;
-
-  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      const record = JSON.parse(line);
-      result.invocations.push(record);
-      if (record.type === "issue.create" && record.ok !== false) result.issues.push(record);
-    } catch {
-      // Una línea corrupta no debe romper el grading.
-    }
-  }
-
-  result.issues.forEach((issue, index) => {
-    if (issue.number == null) issue.number = index + 1;
-  });
-
-  return result;
-}
-
 export function skillState() {
   try {
     const sha = git(REPO_ROOT, ["rev-parse", "HEAD"]);

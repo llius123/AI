@@ -38,8 +38,8 @@ export async function runJudge({ judgeModel, scenario, ctx, timeoutMs }) {
 
   const prompt = [
     "Eres un evaluador estricto de specs de producto.",
-    "Lee `context.md` y evalúa la spec publicada contra los criterios de abajo.",
-    "La conversación previa es contexto; no la trates como una entrevista hecha por el agente.",
+    "Lee `context.md` y evalúa la spec de la respuesta final contra los criterios de abajo.",
+    "La petición inicial es contexto; no la trates como una entrevista hecha por el agente.",
     "Responde cada criterio con true o false y una razón breve y concreta.",
     "No inventes información que no esté en la spec o en la conversación.",
     "No modifiques ningún fichero salvo `verdict.json`.",
@@ -57,7 +57,6 @@ export async function runJudge({ judgeModel, scenario, ctx, timeoutMs }) {
 
   const env = {
     ...ctx.env,
-    TRACKER_FILE: path.join(judgeDir, "tracker.jsonl"),
     EVAL_RUN_DIR: judgeDir,
     EVAL_REPO_DIR: judgeDir,
     EVAL_SCENARIO: `judge:${scenario.key}`,
@@ -177,31 +176,17 @@ function parseVerdict(raw) {
 }
 
 function buildJudgeContext(scenario, ctx) {
-  const issue = ctx.tracker.issues[0];
-  const metadata = issue
-    ? {
-        number: issue.number,
-        title: issue.title,
-        labels: issue.labels,
-        repo: issue.repo,
-      }
-    : null;
-
   return [
     "# Contexto de la evaluación",
     "",
-    "## Conversación previa (seed del escenario)",
+    "## Petición",
     "",
     scenario.text,
     "",
-    "## Spec publicada en el tracker",
+    "## Respuesta final del agente",
     "",
-    issue?.body ?? "(no se creó ningún issue)",
-    "",
-    "## Metadatos del issue",
-    "",
-    "```json",
-    JSON.stringify(metadata, null, 2),
+    "```",
+    truncate(ctx.finalOutput ?? ctx.run.stdout, 12000),
     "```",
     "",
     "## Resultado de la ejecución",
@@ -209,12 +194,6 @@ function buildJudgeContext(scenario, ctx) {
     `- exitCode: ${ctx.run.exitCode}`,
     `- timedOut: ${ctx.run.timedOut}`,
     `- durationMs: ${ctx.run.durationMs}`,
-    "",
-    "## Salida final del agente (truncada)",
-    "",
-    "```",
-    truncate(ctx.run.stdout, 4000),
-    "```",
     "",
   ].join("\n");
 }

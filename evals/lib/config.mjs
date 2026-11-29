@@ -10,7 +10,6 @@ export const SKILL_DIR = path.join(REPO_ROOT, "skills", "engineering", "to-spec"
 const SCENARIOS_DIR = path.join(EVALS_DIR, "scenarios");
 export const RESULTS_DIR = path.join(EVALS_DIR, "results");
 export const WORK_DIR = path.join(EVALS_DIR, ".work");
-export const MOCKBIN_DIR = path.join(EVALS_DIR, "lib", "mockbin");
 
 const SIZES = new Set(["low", "medium", "high"]);
 const SIZE_MODES = new Set(["suffix", "flag", "none"]);
