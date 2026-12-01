@@ -1,5 +1,7 @@
 # Migración del harness de evals a Promptfoo
 
+> **Nota:** los configs se reorganizaron en `evals/configs/` (`opencode.yaml`, `copilot.yaml`); las rutas de este documento son históricas.
+>
 > **Estado:** implementado y validado con OpenCode/DeepSeek y con un Copilot simulado. El
 > harness propio anterior se ha retirado.
 >

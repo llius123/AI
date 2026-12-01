@@ -6,14 +6,10 @@
     "node": ">=22.22.0"
   },
   "scripts": {
-    "eval": "promptfoo eval -c evals/promptfooconfig.yaml",
-    "eval:sonnet": "promptfoo eval -c evals/promptfooconfig.sonnet.yaml",
-    "eval:haiku": "promptfoo eval -c evals/promptfooconfig.haiku.yaml",
-    "eval:deepseek": "promptfoo eval -c evals/promptfooconfig.yaml",
-    "eval:copilot": "promptfoo eval -c evals/promptfooconfig.copilot-gpt.yaml",
-    "eval:copilot-sonnet": "promptfoo eval -c evals/promptfooconfig.copilot-sonnet.yaml",
-    "eval:ci": "PROMPTFOO_FAILED_TEST_EXIT_CODE=1 promptfoo eval -c evals/promptfooconfig.yaml --no-cache --repeat 3 -o evals/results.json",
-    "eval:validate": "promptfoo validate config -c evals/promptfooconfig.yaml",
+    "eval": "promptfoo eval -c evals/configs/opencode.yaml --filter-providers deepseek",
+    "eval:opencode-deepseek": "promptfoo eval -c evals/configs/opencode.yaml --filter-providers deepseek",
+    "eval:copilot": "promptfoo eval -c evals/configs/copilot.yaml --filter-providers default",
+    "eval:validate": "promptfoo validate config -c evals/configs/opencode.yaml && promptfoo validate config -c evals/configs/copilot.yaml",
     "view": "promptfoo view"
   },
   "devDependencies": {

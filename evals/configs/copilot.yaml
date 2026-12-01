@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: Eval de la skill to-spec — Copilot
+
+# Un solo config con todos los modelos de Copilot. Selecciona uno con
+# `--filter-providers <label>` (p. ej. `default`, `gpt`); sin filtro se ejecutan todos.
+
+prompts:
+  - file://../prompts/to-spec.md
+
+providers:
+  # Sin `model`: usa el modelo que Copilot tenga configurado por defecto.
+  - id: file://../providers/copilot.js
+    label: copilot/default
+    config: &copilot
+      command: copilot
+      working_dir: ./fixtures/to-spec
+      timeoutMs: 600000
+
+  - id: file://../providers/copilot.js
+    label: copilot/gpt-high
+    config:
+      <<: *copilot
+      model: gpt-5.4
+      size: high
+
+  - id: file://../providers/copilot.js
+    label: copilot/sonnet-medium
+    config:
+      <<: *copilot
+      model: claude-sonnet-5.5
+      size: medium
+
+defaultTest:
+  vars:
+    skill_invocation: "Usa la skill /to-spec."
+  assert:
+    - type: javascript
+      value: file://../assertions/spec-sections.js
+      metric: template
+
+tests:
+  - description: produces-spec
+
+evaluateOptions:
+  maxConcurrency: 1
+  timeoutMs: 600000
+  cache: false
+  repeat: 1
+
+extensions:
+  - file://../extensions/setup-skill.js:extensionHook

@@ -2,7 +2,7 @@
 
 > **Estado:** histórico. Este documento describe el harness propio anterior. Ha sido
 > reemplazado por Promptfoo; el plan y el estado actuales viven en
-> `evals/MIGRATION-PROMPTFOO.md` y `evals/README.md`. Se conserva como referencia de las
+> `evals/docs/MIGRATION-PROMPTFOO.md` y `evals/README.md`. Se conserva como referencia de las
 > decisiones originales.
 
 ## 1. Objetivo

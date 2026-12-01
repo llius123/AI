@@ -1,7 +1,8 @@
 # Evals de `to-spec` con Promptfoo
 
-Eval de la skill `skills/engineering/to-spec` con Promptfoo. Cada modelo/provider tiene su
-propio fichero de configuración; no hay un orquestador propio.
+Eval de la skill `skills/engineering/to-spec` con Promptfoo. Hay un config por CLI (OpenCode,
+Copilot) con todos sus modelos como providers; se elige uno con `--filter-providers`. No hay un
+orquestador propio.
 
 ## Qué hace la skill
 
@@ -53,28 +54,34 @@ npm run view
 También se puede invocar Promptfoo directamente:
 
 ```sh
-npx promptfoo eval -c evals/promptfooconfig.yaml --no-cache
-npx promptfoo eval -c evals/promptfooconfig.copilot-gpt.yaml --no-cache
+npx promptfoo eval -c evals/configs/opencode.yaml --filter-providers deepseek --no-cache
+npx promptfoo eval -c evals/configs/opencode.yaml          # todos los modelos de OpenCode
+npx promptfoo eval -c evals/configs/copilot.yaml --filter-providers default --no-cache
 ```
 
 ## Configs
 
-| Fichero | Provider | Modelo | Estado |
+| Config | Label (`--filter-providers`) | Modelo | Estado |
 | --- | --- | --- | --- |
-| `promptfooconfig.yaml` | OpenCode | `nan/deepseek-v4-flash` | Funciona en este entorno |
-| `promptfooconfig.sonnet.yaml` | OpenCode | `anthropic/claude-sonnet-4-5` | Requiere provider `anthropic` |
-| `promptfooconfig.haiku.yaml` | OpenCode | `anthropic/claude-haiku-4-5` | Requiere provider `anthropic` |
-| `promptfooconfig.copilot-gpt.yaml` | Copilot | `gpt-5.4` | Requiere `copilot` |
-| `promptfooconfig.copilot-sonnet.yaml` | Copilot | `claude-sonnet-5.5` | Requiere `copilot` |
+| `configs/opencode.yaml` | `opencode/deepseek` | `nan/deepseek-v4-flash` | Funciona en este entorno |
+| | `opencode/sonnet-medium` | `anthropic/claude-sonnet-4-5` | Requiere provider `anthropic` |
+| | `opencode/haiku-low` | `anthropic/claude-haiku-4-5` | Requiere provider `anthropic` |
+| `configs/copilot.yaml` | `copilot/default` | el que Copilot tenga configurado | Requiere `copilot` |
+| | `copilot/gpt-high` | `gpt-5.4` | Requiere `copilot` |
+| | `copilot/sonnet-medium` | `claude-sonnet-5.5` | Requiere `copilot` |
 
-Cada config define su propio bloque `providers`; para añadir un modelo se copia un config y se
-cambia `model`/`size`.
+Hay un config por CLI porque difieren en assertions (`skill-used` solo en OpenCode) y en la
+invocación de la skill. Dentro de cada uno, los modelos son providers que comparten la config
+base mediante un ancla YAML.
 
 ## Estructura
 
 ```
 evals/
-  promptfooconfig*.yaml     # un config por modelo/provider
+  configs/
+    opencode.yaml           # providers OpenCode (deepseek, sonnet, haiku)
+    copilot.yaml            # providers Copilot (gpt, sonnet)
+  docs/                     # PLAN.md y MIGRATION-PROMPTFOO.md (históricos)
   prompts/to-spec.md        # petición + invocación de la skill
   assertions/
     spec-sections.js        # check de las 7 secciones
@@ -133,7 +140,7 @@ explícita. Un solo run no declara que la skill esté rota.
 Promptfoo guarda los resultados en su store local. Para exportarlos:
 
 ```sh
-npx promptfoo eval -c evals/promptfooconfig.yaml -o evals/results.json
+npx promptfoo eval -c evals/configs/opencode.yaml --filter-providers deepseek -o evals/results.json
 npx promptfoo view
 ```
 
@@ -145,10 +152,10 @@ PROMPTFOO_FAILED_TEST_EXIT_CODE=1 npm run eval:ci
 
 ## Añadir un modelo
 
-1. Copia `evals/promptfooconfig.yaml` a `evals/promptfooconfig.<nombre>.yaml`.
-2. Cambia el bloque `providers.config` (`command`, `model`, `size`).
-3. Añade un script en `package.json` si quieres un atajo.
-4. Ejecuta `npx promptfoo validate config -c evals/promptfooconfig.<nombre>.yaml`.
+1. Añade un bloque a `providers` en `evals/configs/opencode.yaml` o `copilot.yaml`, con
+   `<<: *opencode` (o `*copilot`) y sobrescribe `model`/`size`.
+2. Añade un script en `package.json` con `--filter-providers <label>` si quieres un atajo.
+3. Ejecuta `npm run eval:validate`.
 
 ## Troubleshooting
 

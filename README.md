@@ -22,7 +22,7 @@ estas secciones:
 ## Ejecutar las evals
 
 Las evals usan Promptfoo y lanzan OpenCode (o Copilot) con la skill instalada en un workspace
-temporal. Cada modelo/provider tiene su propio config en `evals/`.
+temporal. Hay un config por CLI en `evals/configs/` (los modelos se eligen con `--filter-providers`).
 
 ```sh
 # Instalar dependencias

@@ -52,10 +52,6 @@ class CopilotProvider {
     const command = config.command || "copilot";
     const model = config.model;
 
-    if (!model) {
-      return { error: "copilot provider: falta config.model" };
-    }
-
     let sourceDir;
     try {
       sourceDir = resolveFromEvals(config.working_dir);
@@ -83,9 +79,9 @@ class CopilotProvider {
         "--trust-folder",
         "--no-auto-update",
         "-s",
-        "--model",
-        model,
       ];
+      // Sin `model`, Copilot usa el modelo configurado por defecto.
+      if (model) args.push("--model", model);
 
       const env = buildEnv(copilotHome ? { COPILOT_HOME: copilotHome } : {});
 
@@ -97,7 +93,7 @@ class CopilotProvider {
 
       const metadata = {
         command,
-        model,
+        model: model ?? null,
         size: config.size ?? null,
         exitCode: result.code ?? null,
         signal: result.signal ?? null,
